@@ -8,7 +8,60 @@ nu se modifică date în Core Banking, **nu se evaluează bonitatea** (AI Act).
 > la rulare cu cereri, e-mailuri, PDF-uri și evenimente. Într-o utilizare reală ar conține date personale și financiare ale clienților,
 > deci **nu ar trebui făcută publică** (de aceea este în `.gitignore`). Nu o publicați și nu o includeți în repo.
 
-## Pornire
+## Instalare pas cu pas (de la zero, pe Windows)
+Comenzile se rulează în **PowerShell** (Start → scrie „PowerShell"). Nu trebuie să știi Python; copiezi comenzile pe rând.
+
+**1. Instalează Python 3.12 sau mai nou** de la https://www.python.org/downloads/ . La instalare **bifează „Add python.exe to PATH"**.
+Verifică într-un PowerShell nou: `python --version` (trebuie să afișeze o versiune, nu o eroare).
+
+**2. Descarcă proiectul.** Cu Git:
+```
+git clone https://github.com/caramida91/BT-Foresight.git
+cd BT-Foresight
+```
+(Fără Git: pe GitHub apeși *Code → Download ZIP*, dezarhivezi, apoi `cd` în folderul dezarhivat.)
+
+**3. Creează mediul virtual** (un folder `.venv` cu pachetele proiectului, separat de restul calculatorului):
+```
+python -m venv .venv
+```
+
+**4. Instalează dependențele** în acel mediu:
+```
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+Durează 1-3 minute. Nu e nevoie să „activezi" mediul: comenzile de mai jos apelează direct `.venv\Scripts\python.exe`.
+
+**5. Configurează accesul la Claude.** Copiază șablonul și completează-l:
+```
+copy .env.example .env
+notepad .env
+```
+Completează `ANTHROPIC_API_KEY` (sau `ANTHROPIC_AUTH_TOKEN`) și, dacă folosești un proxy, `ANTHROPIC_BASE_URL`. Salvează și închide. Fișierul `.env` nu ajunge pe GitHub (este în `.gitignore`).
+Fără cheie, aplicația pornește, dar analiza AI e indisponibilă și nimic nu primește PASS automat.
+
+**6. Pornește aplicația:**
+```
+.venv\Scripts\python.exe -m streamlit run app.py
+```
+Se deschide http://localhost:8501 în browser. În bara laterală apasă **„Testează conexiunea"** (trebuie să apară „Claude răspunde"). Oprire: `Ctrl+C` în PowerShell.
+Scurtătură: dublu-click pe `run.bat` face pașii 3, 4 (dacă lipsește `.venv`) și 6.
+
+**7. (Opțional) Rulează testele:**
+```
+.venv\Scripts\python.exe -m pytest -q tests
+```
+
+### Probleme frecvente
+| Mesaj | Cauză / soluție |
+|---|---|
+| `python` nu este recunoscut | Python nu e instalat sau n-ai bifat „Add to PATH". Reinstalează și redeschide PowerShell. |
+| `No module named streamlit` / `starlette` / alt pachet | Rulezi cu alt Python decât cel din `.venv`. Folosește exact `.venv\Scripts\python.exe ...` sau repetă pasul 4. |
+| `cannot import name '_imaging'` / erori de import din `.venv` | `.venv` a fost creat cu alt Python decât cel care îl rulează. Șterge-l și refă pașii 3-4: `Remove-Item -Recurse -Force .venv`. |
+| `running scripts is disabled` | Nu rula `Activate.ps1`; folosește comenzile de mai sus, care nu au nevoie de activare. |
+| Portul 8501 ocupat | Alt proces folosește portul. Adaugă `--server.port 8502` la comanda de la pasul 6. |
+
+## Pornire rapidă (după instalare)
 ```
 run.bat                      # sau: .venv\Scripts\python.exe -m streamlit run app.py
 ```
@@ -40,12 +93,29 @@ Același principiu (BLOCK / REVIEW / PASS decis de reguli), dar aplicat pe mesaj
 - Verifică: destinatari TO/CC/BCC (doar adrese verificate ale clientului + domenii interne), atașamente PDF (titular, cont, proveniență prin hash față de catalog, versiune formular), IBAN/CNP ale altor clienți în text, perioada din text vs. extras, promisiuni premature, escaladări din dosar. Opțional: analiză semantică AI (din panou sau `BT_OUTLOOK_AI=1`).
 - Buton „Verifică mesajul" în fereastra de redactare = același control, cu lista completă de constatări.
 
-**Pornire** (Outlook cere HTTPS):
-```
-run_outlook.bat            # https://localhost:3000 (certificat de dezvoltare, necesită Node.js o singură dată)
-run_outlook_public.bat     # tunel Cloudflare, HTTPS valid; setați BT_OUTLOOK_TOKEN în .env pentru acces public
-```
-Instalare: Outlook (web sau desktop) → *Get Add-ins* → *My add-ins* → *Custom Add-ins* → *Add from URL* → `<URL server>/manifest.xml` (URL-ul se completează automat în manifest).
+**Pornire pas cu pas** (presupune că ai făcut „Instalare pas cu pas" de mai sus; Outlook cere HTTPS, de aceea folosim un tunel):
+1. Terminalul 1, serverul add-in-ului (rămâne deschis):
+   ```
+   .venv\Scripts\python.exe outlook_api.py
+   ```
+   Verifică: http://localhost:3000/api/health trebuie să afișeze `"ok":true`.
+2. Instalează o singură dată tunelul Cloudflare: `winget install --id Cloudflare.cloudflared` (apoi redeschide PowerShell).
+3. Terminalul 2, tunelul (rămâne deschis):
+   ```
+   cloudflared tunnel --url http://localhost:3000
+   ```
+   În ieșire apare un link `https://ceva-aleator.trycloudflare.com`. Se schimbă la fiecare pornire.
+4. Instalează add-in-ul în Outlook (vezi mai jos), cu manifestul de la `<link>/manifest.xml`.
+
+Scurtături: `run_outlook_public.bat` face pașii 1 și 3 (tunel Cloudflare); `run_outlook.bat` pornește serverul pe `https://localhost:3000` cu certificat de dezvoltare (necesită Node.js o singură dată). Pentru acces public setați `BT_OUTLOOK_TOKEN` în `.env`.
+
+**Instalarea add-in-ului în Outlook:**
+1. Deschideți **https://aka.ms/olksideload** în browser, conectat la contul Outlook (sau Outlook web → mesaj nou → **⋯** → *Get Add-ins*).
+2. *My add-ins* → *Custom Add-ins* → **+ Add a custom add-in**.
+3. **Add from URL**: lipiți `<link>/manifest.xml`. Dacă nu merge, salvați manifestul într-un fișier (deschideți linkul în browser → Ctrl+S) și alegeți **Add from file**.
+4. Reîncărcați pagina Outlook (`Ctrl+F5`) și deschideți un **mesaj nou**: apare butonul **BT Foresight → Verifică mesajul**, iar la „Send” rulează verificarea.
+Conturile de serviciu/școală pot avea add-in-urile personalizate blocate de administrator; încercați cu un cont personal (outlook.com).
+
 Fișiere de test (PDF sintetice + adresele clienților): `<URL server>/api/demo`. Încercați: extras al clientului corect (PASS), același mesaj cu un CC extern (BLOCK), extrasul altui client (BLOCK).
 Cod: `outlook_check.py` (reguli), `outlook_api.py` (Starlette: `/api/check`, `/manifest.xml`), `outlook_addin/` (manifest, `commands.js` = handler Send, panou lateral). Teste: `tests/test_outlook.py`.
 Limite MVP: manifest XML (nu manifestul unificat), doar compose clasic/nou Outlook cu Smart Alerts (Mailbox 1.12+; `sendModeOverride` cere 1.14); atașamentele cloud/item nu pot fi citite și sunt raportate ca necunoscute; tokenul de acces este un secret partajat simplu, nu autentificare Entra ID.
