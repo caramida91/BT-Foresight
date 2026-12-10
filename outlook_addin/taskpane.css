@@ -18,3 +18,12 @@ li.BLOCK { border-left-color:var(--r); } li.REVIEW { border-left-color:var(--y);
 li b { display:block; } li small { color:var(--muted); display:block; }
 .muted { color:var(--muted); font-size:12px; }
 details { margin:12px 0; } details input { width:100%; padding:6px; margin:4px 0 6px; }
+details select { width:100%; padding:6px; margin:4px 0 8px; }
+.step { margin:4px 0; padding:4px 0; border-bottom:1px solid var(--line); }
+.step.blocked { color:var(--r); }
+.path { border:1px solid var(--line); padding:6px 8px; margin:6px 0; }
+.path h4 { margin:0 0 4px; font-size:13px; }
+.warn { color:var(--r); font-size:12px; }
+.step, .path div { white-space: pre-wrap; }
+textarea.proposal { width:100%; margin:6px 0; font:inherit; padding:6px; }
+#rewriteBox button { margin:4px 6px 4px 0; }

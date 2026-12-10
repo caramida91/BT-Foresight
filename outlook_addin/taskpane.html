@@ -17,6 +17,25 @@
     <div id="status" class="status idle" role="status">Nu a fost rulată nicio verificare.</div>
     <div id="customer" class="muted"></div>
     <ul id="issues"></ul>
+    <details id="twinBox">
+      <summary>🧪 Client Digital Twin</summary>
+      <p class="muted">Un client virtual încearcă să execute instrucțiunile din mesaj și raportează unde se blochează. Informativ; nu schimbă statusul.</p>
+      <select id="twinProfile">
+        <option>începător</option><option>grăbit</option><option>securitate</option>
+      </select>
+      <button id="runTwin">Rulează Twin</button>
+      <div id="twinOut"></div>
+      <div id="rewriteBox" hidden>
+        <button id="runRewrite">✨ Propune reformulare</button>
+        <div id="rewriteOut"></div>
+      </div>
+    </details>
+    <details id="tmBox">
+      <summary>⏳ TimeMachine</summary>
+      <p class="muted">Compară traseul simulat al primei variante a mesajului (fără control) cu cel al variantei curente (cu control). Informativ; nu e o predicție.</p>
+      <button id="runTm">Rulează TimeMachine</button>
+      <div id="tmOut"></div>
+    </details>
     <details>
       <summary>Setări</summary>
       <label>Token server (dacă serverul cere unul)

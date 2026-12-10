@@ -29,6 +29,18 @@ PROMISE_RE = re.compile(r"contul (dvs\.? |dumneavoastra )?(a fost|este) deschis|
                         r"(a fost|au fost|am) (actualizat|modificat)|datele (au fost|sunt) actualizate")
 
 
+REPLY_SPLIT = re.compile(r"^[ \t>]*(-{2,}\s*(original message|mesaj original)|(from|de la|expeditor)\s*:|on .{5,90} wrote:|"
+                         r"[iî]n data de .{5,90} a scris:|sent\s*:|trimis\s*:)", re.I | re.M)
+
+
+def split_reply(body: str) -> tuple[str, str]:
+    """Separă textul scris acum de conversația citată (răspuns Outlook) -> (text propriu, conversație citată)."""
+    m = REPLY_SPLIT.search(body or "")
+    if not m:
+        return (body or "").strip(), ""
+    return body[:m.start()].strip(), body[m.start():].strip()[:6000]
+
+
 def addresses(value) -> list[str]:
     """Listă de adrese (șiruri „Nume <a@b.ro>; c@d.ro" sau liste) -> adrese normalizate, fără duplicate."""
     items = value if isinstance(value, (list, tuple)) else [value or ""]
@@ -232,10 +244,11 @@ def _ai_check(ai, customer: dict, payload: dict, body: str, atts: list[dict]) ->
                                                "Revizuiți manual; fără PASS automat", source="ai", key="unavailable")])
     if ai is None:
         return unavailable("AI neconfigurat (lipsă cheie API)")
+    own, quoted = split_reply(body)
     thread = [{"de_la": str(m.get("from", "")), "text": str(m.get("text", ""))[:4000]} for m in (payload.get("thread") or [])[:5]
-              if isinstance(m, dict)]
-    process = W.regex_process(f"{payload.get('subject', '')} {body}")
-    r = ai.semantic_check(process, thread, [], body, [docs.KNOWN_TYPES.get(a["doc_type"], a["filename"]) for a in atts], [])
+              if isinstance(m, dict)] or ([{"de_la": "conversație citată", "text": quoted}] if quoted else [])
+    process = W.regex_process(f"{payload.get('subject', '')} {own}")
+    r = ai.semantic_check(process, thread, [], own, [docs.KNOWN_TYPES.get(a["doc_type"], a["filename"]) for a in atts], [])
     if not r["ok"]:
         return unavailable(r["error"])
     return True, [ai_mod.ai_issue(i) for i in r["data"].get("issues", []) if isinstance(i, dict)][:10]

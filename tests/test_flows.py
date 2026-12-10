@@ -355,3 +355,45 @@ def test_open_account_client_confirmation_does_not_close_case():
     assert W.try_send(m["case_id"])["sent"]
     W.client_confirm_receipt(m["case_id"])
     assert store.get_case(m["case_id"])["status"] == "Livrat"
+
+
+# ------------------------------------------------------------------ reformulare asistată după Client Digital Twin
+TWIN_BLOCKED = {"steps": [{"step": "Trimit formularul", "blocked": True, "question": "Unde îl trimit?"}], "remaining_questions": ["Unde îl trimit?"],
+                "verdict": "Nu pot finaliza."}
+
+
+class RewriteAI(FakeAI):
+    def __init__(self, ok=True):
+        super().__init__()
+        self.ok, self.issue = ok, None
+
+    def revise_draft(self, subject, body, issue):
+        self.issue = issue
+        return ({"ok": True, "data": {"subject": subject, "body": body + " Răspundeți la acest mesaj, în această conversație."}, "error": None}
+                if self.ok else {"ok": False, "data": None, "error": "AI indisponibil (test)"})
+
+
+def test_twin_rewrite_creates_new_ai_revision_that_needs_revalidation():
+    a = clean()
+    m = client_sends(a, "Deschidere cont", "Vreau să deschid un cont.")
+    W.analyze_case(m["case_id"], FakeAI())
+    draft(m["case_id"], a, "Vă trimitem formularul, completați-l.")
+    ai = RewriteAI()
+    r = W.apply_twin_rewrite(m["case_id"], TWIN_BLOCKED, ai)
+    assert r["ok"]
+    d = store.latest_draft(m["case_id"])
+    assert d["revision"] == 2 and d["origin"] == "AI" and "în această conversație" in d["body"]
+    assert ai.issue["code"] == "TWIN_BLOCKERS" and "Unde îl trimit?" in ai.issue["evidence"] and "NU inventați" in ai.issue["suggested_action"]
+    assert not W.try_send(m["case_id"])["sent"]  # nicio expediere fără Preflight pe revizia nouă
+
+
+def test_twin_rewrite_without_blockers_or_ai_is_refused():
+    a = clean()
+    m = client_sends(a, "Deschidere cont", "Vreau să deschid un cont.")
+    W.analyze_case(m["case_id"], FakeAI())
+    draft(m["case_id"], a, "Text.")
+    ok_twin = {"steps": [{"step": "ok", "blocked": False, "question": ""}], "remaining_questions": [], "verdict": "ok"}
+    assert not W.apply_twin_rewrite(m["case_id"], ok_twin, RewriteAI())["ok"]
+    assert not W.apply_twin_rewrite(m["case_id"], TWIN_BLOCKED, None)["ok"]
+    assert not W.apply_twin_rewrite(m["case_id"], TWIN_BLOCKED, RewriteAI(ok=False))["ok"]
+    assert store.latest_draft(m["case_id"])["revision"] == 1

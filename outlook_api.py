@@ -3,6 +3,9 @@
   GET  /manifest.xml     manifestul add-in-ului, cu URL-ul public detectat automat (tunel / localhost)
   GET  /addin/...        fișierele add-in-ului (HTML/JS/CSS/icoane)
   POST /api/check        verificare pre-send a unui e-mail (JSON, vezi outlook_check.check_outgoing)
+  POST /api/twin         Client Digital Twin pe mesajul curent (informativ, cere AI)
+  POST /api/rewrite      propunere de reformulare după Twin (nu modifică mesajul; cere AI)
+  POST /api/timemachine  două viitoruri: prima variantă a mesajului vs. cea curentă (informativ, cere AI)
   GET  /api/health       stare + configurare (fără secrete)
   GET  /api/demo         clienți fictivi + fișiere PDF de test pentru atașat în Outlook
   GET  /api/demo/file    descarcă un PDF sintetic din catalog
@@ -26,6 +29,7 @@ import ai as ai_mod
 import config
 import docs
 import outlook_check
+import outlook_sim
 import registry
 import store
 import validators as V
@@ -67,22 +71,60 @@ async def health(request: Request) -> Response:
                          "model": config.DEFAULT_MODEL})
 
 
-async def check(request: Request) -> Response:
+async def _payload(request: Request):
+    """Autorizare + parsare JSON comune. Întoarce (payload, None) sau (None, răspuns_de_eroare)."""
     if not _authorized(request):
-        return JSONResponse({"error": "token invalid"}, status_code=401)
+        return None, JSONResponse({"error": "token invalid"}, status_code=401)
     raw = await request.body()
     if len(raw) > MAX_BODY:
-        return JSONResponse({"error": "cerere prea mare"}, status_code=413)
+        return None, JSONResponse({"error": "cerere prea mare"}, status_code=413)
     try:
         payload = json.loads(raw)
         if not isinstance(payload, dict):
             raise ValueError
     except ValueError:
-        return JSONResponse({"error": "JSON invalid"}, status_code=400)
+        return None, JSONResponse({"error": "JSON invalid"}, status_code=400)
+    return payload, None
+
+
+async def check(request: Request) -> Response:
+    payload, err = await _payload(request)
+    if err:
+        return err
     payload.setdefault("use_ai", os.getenv("BT_OUTLOOK_AI") == "1")
     result = await run_in_threadpool(outlook_check.check_outgoing, payload, _get_ai() if payload["use_ai"] else None)
     result["message"] = outlook_check.summarize(result)
+    outlook_sim.remember_first(payload.get("session"), payload, result)  # ancora „înainte de corecție" pentru TimeMachine
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+async def twin(request: Request) -> Response:
+    payload, err = await _payload(request)
+    if err:
+        return err
+    r = await run_in_threadpool(outlook_sim.run_twin, _get_ai(), payload, str(payload.get("profile", "")))
+    return JSONResponse(r, headers={"Cache-Control": "no-store"})
+
+
+async def rewrite(request: Request) -> Response:
+    payload, err = await _payload(request)
+    if err:
+        return err
+    r = await run_in_threadpool(outlook_sim.run_rewrite, _get_ai(), payload, payload.get("twin"))
+    return JSONResponse(r, headers={"Cache-Control": "no-store"})
+
+
+async def timemachine(request: Request) -> Response:
+    payload, err = await _payload(request)
+    if err:
+        return err
+
+    def work():
+        current = outlook_check.check_outgoing({**payload, "use_ai": False})
+        blockers = [x for x in (payload.get("twin_blockers") or []) if isinstance(x, str)]
+        return outlook_sim.run_timemachine(_get_ai(), payload, current, blockers)
+
+    return JSONResponse(await run_in_threadpool(work), headers={"Cache-Control": "no-store"})
 
 
 def _clean_customers(n: int = 4) -> list[dict]:
@@ -135,6 +177,9 @@ def create_app() -> Starlette:
         Route("/manifest.xml", manifest),
         Route("/api/health", health),
         Route("/api/check", check, methods=["POST"]),
+        Route("/api/twin", twin, methods=["POST"]),
+        Route("/api/timemachine", timemachine, methods=["POST"]),
+        Route("/api/rewrite", rewrite, methods=["POST"]),
         Route("/api/demo", demo),
         Route("/api/demo/file", demo_file),
         Mount("/addin", NoCacheStatic(directory=ADDIN_DIR), name="addin"),

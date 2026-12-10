@@ -307,6 +307,19 @@ def _right(case_id, ai):
                 for s in r["data"].get("steps", []):
                     st.markdown(f"{'🚧' if s.get('blocked') else '✅'} {s.get('step')}" + (f"  \n❓ {s['question']}" if s.get("question") else ""))
                 st.info(r["data"].get("verdict", ""))
+                if W.has_twin_blockers(r["data"]):
+                    if st.button("✨ Propune reformulare (Claude)", key=f"twrw_{case_id}",
+                                 help="Claude rescrie draftul ca să rezolve blocajele Twin; se creează o revizie nouă și se rulează Preflight. Nu se trimite nimic."):
+                        with st.spinner("Se reformulează și se reverifică…"):
+                            rr = W.apply_twin_rewrite(case_id, r["data"], ai)
+                            if rr["ok"]:
+                                W.run_preflight(case_id, ai)
+                        if rr["ok"]:
+                            st.rerun()
+                        else:
+                            st.error(rr["error"])
+                else:
+                    st.success("Twin nu a găsit blocaje: nu e nevoie de reformulare.")
 
     with st.expander("⏳ TimeMachine — două viitoruri posibile"):
         st.caption("Compară traseul simulat al primei revizii (fără control) cu cel al draftului curent (cu control). Doar informativ.")

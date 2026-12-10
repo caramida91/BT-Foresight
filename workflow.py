@@ -338,9 +338,50 @@ def apply_suggestion(case_id: str, issue: dict, ai: ai_mod.AI | None) -> dict:
     return {"ok": True}
 
 
+def has_twin_blockers(twin: dict) -> bool:
+    return any(isinstance(s, dict) and s.get("blocked") for s in twin.get("steps") or []) or bool(twin.get("remaining_questions"))
+
+
+def twin_issue(twin: dict) -> dict:
+    """Blocajele găsite de Client Digital Twin, ca o constatare REVIEW (sursa AI) care poate fi trecută prin reformularea asistată."""
+    steps = [s for s in twin.get("steps") or [] if isinstance(s, dict) and s.get("blocked")]
+    ev = "; ".join(f"{s.get('step', '')} -> întrebare rămasă: {s.get('question') or '-'}" for s in steps)
+    qs = [str(q) for q in twin.get("remaining_questions") or []]
+    return V.issue("TWIN_BLOCKERS", "REVIEW", (ev or "întrebări rămase fără răspuns")[:900] + (f" | Întrebări rămase: {'; '.join(qs)}" if qs else ""),
+                   "mesaj pe care clientul îl poate executa integral doar din text",
+                   str(twin.get("verdict", ""))[:300] or "clientul virtual rămâne blocat",
+                   "Reformulați mesajul ca să răspundă fiecărei întrebări rămase, cu pași expliciți și în ordine. NU inventați numere de telefon, adrese, "
+                   "comisioane, termene sau alte informații interne ale băncii care nu apar deja în mesaj; ca să indicați canalul, folosiți "
+                   "«răspundeți la acest mesaj, în această conversație».", source="ai", key="twin")
+
+
+def apply_twin_rewrite(case_id: str, twin: dict, ai: ai_mod.AI | None) -> dict:
+    """Reformulare asistată după Twin: creează o revizie nouă (origine AI) care trebuie revalidată de Preflight."""
+    if not has_twin_blockers(twin):
+        return {"ok": False, "error": "Twin nu a găsit blocaje de rezolvat."}
+    return apply_suggestion(case_id, twin_issue(twin), ai)
+
+
 def _tm_issue_view(issues: list[dict]) -> list[dict]:
     return [{"cod": i["code"], "severitate": i["severity"], "dovada": str(i["evidence"])[:160], "actiune": str(i["suggested_action"])[:160]}
             for i in issues if i["severity"] != "INFO"][:8]
+
+
+def clean_trajectories(data: dict, same: bool) -> dict:
+    """Normalizează răspunsul TimeMachine (pași scurți, nr. de schimburi 0-10, fără cifre inventate)."""
+    out = {}
+    for k in ("without_control", "with_control"):
+        t = data.get(k)
+        if k == "with_control" and same:
+            t = None
+        if isinstance(t, dict):
+            try:
+                n = max(0, min(10, int(t.get("extra_exchanges", 0))))
+            except (TypeError, ValueError):
+                n = 0
+            t = {"steps": [str(s) for s in (t.get("steps") or [])][:8], "extra_exchanges": n, "summary": str(t.get("summary", ""))[:300]}
+        out[k] = t if isinstance(t, dict) else None
+    return out
 
 
 def run_timemachine(case_id: str, ai: ai_mod.AI | None, twin_blockers: list[str] | None = None) -> dict:
@@ -362,18 +403,7 @@ def run_timemachine(case_id: str, ai: ai_mod.AI | None, twin_blockers: list[str]
                        twin_blockers or [], any(i["severity"] == "BLOCK" for i in iss_first))
     if not r["ok"]:
         return {"ok": False, "error": r["error"]}
-    out = {}
-    for k in ("without_control", "with_control"):
-        t = r["data"].get(k)
-        if k == "with_control" and same:
-            t = None
-        if isinstance(t, dict):
-            try:
-                n = max(0, min(10, int(t.get("extra_exchanges", 0))))
-            except (TypeError, ValueError):
-                n = 0
-            t = {"steps": [str(s) for s in (t.get("steps") or [])][:8], "extra_exchanges": n, "summary": str(t.get("summary", ""))[:300]}
-        out[k] = t if isinstance(t, dict) else None
+    out = clean_trajectories(r["data"], same)
     out["critical"] = any(i["severity"] == "BLOCK" for i in iss_first)
     store.save_tm(case_id, last["revision"], first["revision"], out)
     return {"ok": True, "data": out, "before_rev": first["revision"], "revision": last["revision"]}

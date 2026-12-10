@@ -235,3 +235,164 @@ def test_demo_files_pass_the_check(client):
     att = {"name": "extras.pdf", "content_b64": base64.b64encode(client.get(f["url"]).content).decode()}
     r = client.post("/api/check", json={"to": [d["addresses"][0]], "subject": "Extras", "body": "Atașat.", "attachments": [att]}).json()
     assert r["status"] == "PASS", r["issues"]
+
+
+# ------------------------------------------------------------------ Twin și TimeMachine
+class SimAI(FakeAI):
+    def __init__(self, ok=True):
+        super().__init__(ok=ok)
+        self.tm_args = None
+        self.twin_args = None
+
+    def twin(self, profile, inbound, body, docs_):
+        self.twin_args = (profile, inbound, body, docs_)
+        if not self.ok:
+            return {"ok": False, "data": None, "error": "AI indisponibil (test)"}
+        return {"ok": True, "error": None, "data": {"steps": [{"step": "Deschid atașamentul", "blocked": False, "question": ""},
+                                                                {"step": "Semnez formularul", "blocked": True, "question": "Unde îl trimit?"}],
+                                                      "remaining_questions": ["Unde îl trimit?"], "verdict": "Nu pot finaliza."}}
+
+    def revise_draft(self, subject, body, issue):
+        self.revise_args = (subject, body, issue)
+        if not self.ok:
+            return {"ok": False, "data": None, "error": "AI indisponibil (test)"}
+        return {"ok": True, "error": None, "data": {"subject": subject, "body": body + " Răspundeți la acest mesaj, în această conversație."}}
+
+    def timemachine(self, process, inbound, before, after, blockers, critical):
+        self.tm_args = (process, inbound, before, after, blockers, critical)
+        if not self.ok:
+            return {"ok": False, "data": None, "error": "AI indisponibil (test)"}
+        t = {"steps": ["a", "b"], "extra_exchanges": 99, "summary": "s"}
+        return {"ok": True, "error": None, "data": {"without_control": t, "with_control": t}}
+
+
+@pytest.fixture
+def sim_client(client, monkeypatch):
+    import outlook_api
+    import outlook_sim
+    monkeypatch.setattr(outlook_sim, "_FIRST", type(outlook_sim._FIRST)())
+    ai = SimAI()
+    monkeypatch.setattr(outlook_api, "_ai", ai)
+    return client, ai
+
+
+def test_split_reply_separates_quoted_thread():
+    own, quoted = OC.split_reply("Bună ziua,\nIată extrasul.\n\nDe la: Client <a@b.ro>\nTrimis: luni\nVă rog un extras")
+    assert own == "Bună ziua,\nIată extrasul." and quoted.startswith("De la:") and "extras" in quoted
+    assert OC.split_reply("Doar text") == ("Doar text", "")
+
+
+def test_twin_returns_clean_steps_and_uses_quoted_thread(sim_client):
+    client, ai = sim_client
+    c = clean()
+    body = "Atașat extrasul.\n\nDe la: client\nVă rog extrasul din noiembrie"
+    r = client.post("/api/twin", json=mail(c, body=body, attachments=[stmt(c)], profile="grăbit")).json()
+    assert r["ok"] and r["data"]["steps"][1]["blocked"] and r["data"]["verdict"]
+    profile, inbound, own, labels = ai.twin_args
+    assert profile == "grăbit" and own == "Atașat extrasul." and "extrasul din noiembrie" in inbound[0]["text"]
+    assert labels == [docs.KNOWN_TYPES["EXTRAS_CONT"]]
+
+
+def test_twin_unknown_profile_falls_back(sim_client):
+    client, ai = sim_client
+    client.post("/api/twin", json=mail(clean(), profile="hacker"))
+    assert ai.twin_args[0] == "începător"
+
+
+def test_twin_without_ai_is_unavailable_not_invented(client, monkeypatch):
+    import outlook_api
+    monkeypatch.setattr(outlook_api, "_ai", None)
+    for v in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.delenv(v, raising=False)
+    r = client.post("/api/twin", json=mail(clean())).json()
+    assert r["ok"] is False and "indisponibil" in r["error"]
+    assert client.post("/api/timemachine", json=mail(clean())).json()["ok"] is False
+
+
+def test_twin_ai_error_is_reported(sim_client):
+    client, ai = sim_client
+    ai.ok = False
+    assert client.post("/api/twin", json=mail(clean())).json() == {"ok": False, "error": "AI indisponibil (test)"}
+
+
+def test_timemachine_compares_first_version_with_corrected(sim_client):
+    client, ai = sim_client
+    c = clean()
+    sid = "sesiune-de-test-1"
+    bad = mail(c, cc=["x@exemplu-extern.ro"], attachments=[stmt(c)], session=sid)
+    assert client.post("/api/check", json=bad).json()["status"] == "BLOCK"   # prima variantă => ancora
+    fixed = mail(c, attachments=[stmt(c)], session=sid, twin_blockers=["Semnez - Unde?"])
+    r = client.post("/api/timemachine", json=fixed).json()
+    assert r["ok"] and r["compared_versions"] and r["data"]["critical"] is True
+    assert r["data"]["without_control"]["extra_exchanges"] == 10          # plafonat la 10 (nu se acceptă cifre inventate)
+    process, inbound, before, after, blockers, critical = ai.tm_args
+    assert any(i["cod"] == "CC_UNAUTHORIZED" for i in before["issues"]) and after["issues"] == [] and blockers == ["Semnez - Unde?"]
+
+
+def test_timemachine_unchanged_message_has_no_corrected_path(sim_client):
+    client, ai = sim_client
+    c = clean()
+    m = mail(c, attachments=[stmt(c)], session="sesiune-de-test-2")
+    client.post("/api/check", json=m)
+    r = client.post("/api/timemachine", json=m).json()
+    assert r["ok"] and r["compared_versions"] is False and r["data"]["with_control"] is None and ai.tm_args[3] is None
+
+
+def test_timemachine_without_session_still_works(sim_client):
+    client, ai = sim_client
+    r = client.post("/api/timemachine", json=mail(clean())).json()
+    assert r["ok"] and r["compared_versions"] is False
+
+
+def test_sessions_are_isolated_and_invalid_ids_ignored(sim_client):
+    import outlook_sim
+    client, _ = sim_client
+    c = clean()
+    client.post("/api/check", json=mail(c, cc=["x@exemplu-extern.ro"], session="sesiune-A-123"))
+    client.post("/api/check", json=mail(c, session="scurt"))        # prea scurt => ignorat
+    assert outlook_sim.get_first("sesiune-A-123") and outlook_sim.get_first("sesiune-B-123") is None and outlook_sim.get_first("scurt") is None
+
+
+def test_sim_endpoints_require_token(sim_client, monkeypatch):
+    client, _ = sim_client
+    monkeypatch.setenv("BT_OUTLOOK_TOKEN", "secret")
+    assert client.post("/api/twin", json=mail(clean())).status_code == 401
+    assert client.post("/api/timemachine", json=mail(clean())).status_code == 401
+
+
+TWIN = {"steps": [{"step": "Trimit formularul", "blocked": True, "question": "Unde îl trimit?"}], "remaining_questions": ["Unde îl trimit?"], "verdict": "Nu pot finaliza."}
+
+
+def test_rewrite_proposes_text_keeps_quoted_thread_and_reports_rule_verdict(sim_client):
+    client, ai = sim_client
+    c = clean()
+    body = "Completați formularul.\n\nDe la: client\nTrimis: luni\nVreau un cont"
+    r = client.post("/api/rewrite", json=mail(c, body=body, twin=TWIN)).json()
+    assert r["ok"], r
+    d = r["data"]
+    assert d["body"].startswith("Completați formularul.") and "în această conversație" in d["body"]
+    assert d["full_body"].endswith("De la: client\nTrimis: luni\nVreau un cont") and d["status"] == "PASS"
+    subject, own, issue = ai.revise_args
+    assert own == "Completați formularul." and issue["code"] == "TWIN_BLOCKERS" and "Unde îl trimit?" in issue["evidence"]
+
+
+def test_rewrite_verdict_reflects_rules_on_the_proposal(sim_client):
+    client, _ = sim_client
+    c = clean()
+    r = client.post("/api/rewrite", json=mail(c, cc=["x@exemplu-extern.ro"], body="Completați.", twin=TWIN)).json()
+    assert r["ok"] and r["data"]["status"] == "BLOCK" and r["data"]["issues"][0]["code"] == "CC_UNAUTHORIZED"
+
+
+def test_rewrite_refuses_without_blockers_without_ai_and_on_ai_error(sim_client, monkeypatch):
+    import outlook_api
+    client, ai = sim_client
+    c = clean()
+    nothing = {"steps": [{"step": "ok", "blocked": False, "question": ""}], "remaining_questions": [], "verdict": "ok"}
+    assert client.post("/api/rewrite", json=mail(c, twin=nothing)).json()["ok"] is False
+    assert client.post("/api/rewrite", json=mail(c)).json()["ok"] is False   # fără twin în cerere
+    ai.ok = False
+    assert client.post("/api/rewrite", json=mail(c, twin=TWIN)).json() == {"ok": False, "error": "AI indisponibil (test)"}
+    monkeypatch.setattr(outlook_api, "_ai", None)
+    for v in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.delenv(v, raising=False)
+    assert client.post("/api/rewrite", json=mail(c, twin=TWIN)).json()["ok"] is False

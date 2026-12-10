@@ -92,6 +92,9 @@ Același principiu (BLOCK / REVIEW / PASS decis de reguli), dar aplicat pe mesaj
 - Dacă serverul nu răspunde, utilizatorul primește avertisment (REVIEW), nu un PASS tăcut.
 - Verifică: destinatari TO/CC/BCC (doar adrese verificate ale clientului + domenii interne), atașamente PDF (titular, cont, proveniență prin hash față de catalog, versiune formular), IBAN/CNP ale altor clienți în text, perioada din text vs. extras, promisiuni premature, escaladări din dosar. Opțional: analiză semantică AI (din panou sau `BT_OUTLOOK_AI=1`).
 - Buton „Verifică mesajul" în fereastra de redactare = același control, cu lista completă de constatări.
+- În același panou: **Client Digital Twin** (un client virtual încearcă să execute instrucțiunile din mesaj, pe profilul ales) și **TimeMachine** (două viitoruri simulate: prima variantă a mesajului, fără control, vs. varianta curentă, cu control). Sunt informative, nu schimbă statusul și cer AI configurat; fără AI apar ca „indisponibile", nu se inventează rezultate.
+  După Twin, dacă a găsit blocaje, apare **„Propune reformulare"**: Claude rescrie textul ca să răspundă întrebărilor rămase (fără să inventeze telefoane, adrese, comisioane sau termene). Este doar o propunere: în panou o citești, vezi verdictul regulilor pe ea (PASS/REVIEW/BLOCK) și abia apoi apeși „Inserează în mesaj" (corpul devine text simplu, conversația citată se păstrează). Apoi rulezi din nou „Verifică mesajul".
+  Pentru TimeMachine, serverul ține în memorie (maximum 24 h, nimic pe disc) prima verificare a mesajului, legată de un UUID anonim salvat în proprietățile mesajului. Text de răspuns vs. conversația citată se separă după „De la:/From:/Original Message".
 
 **Pornire pas cu pas** (presupune că ai făcut „Instalare pas cu pas" de mai sus; Outlook cere HTTPS, de aceea folosim un tunel):
 1. Terminalul 1, serverul add-in-ului (rămâne deschis):
@@ -117,7 +120,7 @@ Scurtături: `run_outlook_public.bat` face pașii 1 și 3 (tunel Cloudflare); `r
 Conturile de serviciu/școală pot avea add-in-urile personalizate blocate de administrator; încercați cu un cont personal (outlook.com).
 
 Fișiere de test (PDF sintetice + adresele clienților): `<URL server>/api/demo`. Încercați: extras al clientului corect (PASS), același mesaj cu un CC extern (BLOCK), extrasul altui client (BLOCK).
-Cod: `outlook_check.py` (reguli), `outlook_api.py` (Starlette: `/api/check`, `/manifest.xml`), `outlook_addin/` (manifest, `commands.js` = handler Send, panou lateral). Teste: `tests/test_outlook.py`.
+Cod: `outlook_check.py` (reguli), `outlook_sim.py` (Twin, TimeMachine), `outlook_api.py` (Starlette: `/api/check`, `/api/twin`, `/api/rewrite`, `/api/timemachine`, `/manifest.xml`), `outlook_addin/` (manifest, `commands.js` = handler Send, panou lateral). Teste: `tests/test_outlook.py`.
 Limite MVP: manifest XML (nu manifestul unificat), doar compose clasic/nou Outlook cu Smart Alerts (Mailbox 1.12+; `sendModeOverride` cere 1.14); atașamentele cloud/item nu pot fi citite și sunt raportate ca necunoscute; tokenul de acces este un secret partajat simplu, nu autentificare Entra ID.
 
 ## Teste automate
@@ -127,5 +130,6 @@ Limite MVP: manifest XML (nu manifestul unificat), doar compose clasic/nou Outlo
 `app.py` (intrare) · `ui_client.py` · `ui_employee.py` · `ui_dashboard.py` · `workflow.py` (orchestrator) · `validators.py` · `ai.py` · `store.py` (SQLite) · `docs.py` (PDF sintetice, PyMuPDF/ReportLab) · `registry.py` (CSV) · `config.py` · `outlook_check.py` · `outlook_api.py` · `outlook_addin/`.
 
 ## Neimplementat (față de blueprint)
-TimeMachine și Business Impact Simulator (P2/P3 opționale); wireframe-ul de dashboard are doar KPI + grafice bară (fără trend/funnel/donut).
+Business Impact Simulator (P3 opțional); wireframe-ul de dashboard are doar KPI + grafice bară (fără trend/funnel/donut).
+Client Digital Twin (cu „Propune reformulare") și TimeMachine **sunt implementate** (panoul dreapta al angajatului și add-in-ul Outlook); sunt doar informative și cer AI configurat. În aplicația Streamlit, reformularea creează o revizie nouă de draft (origine AI) pe care Preflight o reverifică; nimic nu se trimite automat.
 Inventarul AI/open-source pentru predare: Claude (`anthropic` SDK) pentru intenții, draft, analiză semantică, Twin; Streamlit, PyMuPDF, ReportLab, SQLite (stdlib).
