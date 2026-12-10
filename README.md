@@ -70,7 +70,7 @@ Repornirea aplicației încarcă fișierul; `.env` este în `.gitignore`. Altern
 Apoi apăsați „Testează conexiunea”. Modelul implicit: `claude-opus-5-5` (modificabil în bara laterală sau prin `BT_MODEL`).
 
 ## Ce face Claude, ce fac regulile
-| Regulile deterministe (`validators.py`) — decid | Claude (`ai.py`) — înțelege și semnalează |
+| Regulile deterministe (`bt_foresight/validators.py`) — decid | Claude (`bt_foresight/ai.py`) — înțelege și semnalează |
 |---|---|
 | identitate/adresă verificată, destinatari TO/CC/BCC, titular, cont, perioadă, proveniență (hash), versiune formular, semnătură prezentă, expirare acte, CUI/TVA/firmă inactivă, ONPCSB/sancțiuni, duplicate, conflicte între date | intenția și parametrii din e-mail, draftul de răspuns, analiza semantică (întrebări rămase, instrucțiuni vagi, promisiuni nejustificate, divulgare), Client Digital Twin |
 
@@ -99,7 +99,7 @@ Același principiu (BLOCK / REVIEW / PASS decis de reguli), dar aplicat pe mesaj
 **Pornire pas cu pas** (presupune că ai făcut „Instalare pas cu pas" de mai sus; Outlook cere HTTPS, de aceea folosim un tunel):
 1. Terminalul 1, serverul add-in-ului (rămâne deschis):
    ```
-   .venv\Scripts\python.exe outlook_api.py
+   .venv\Scripts\python.exe -m bt_foresight.outlook
    ```
    Verifică: http://localhost:3000/api/health trebuie să afișeze `"ok":true`.
 2. Instalează o singură dată tunelul Cloudflare: `winget install --id Cloudflare.cloudflared` (apoi redeschide PowerShell).
@@ -120,14 +120,28 @@ Scurtături: `run_outlook_public.bat` face pașii 1 și 3 (tunel Cloudflare); `r
 Conturile de serviciu/școală pot avea add-in-urile personalizate blocate de administrator; încercați cu un cont personal (outlook.com).
 
 Fișiere de test (PDF sintetice + adresele clienților): `<URL server>/api/demo`. Încercați: extras al clientului corect (PASS), același mesaj cu un CC extern (BLOCK), extrasul altui client (BLOCK).
-Cod: `outlook_check.py` (reguli), `outlook_sim.py` (Twin, TimeMachine), `outlook_api.py` (Starlette: `/api/check`, `/api/twin`, `/api/rewrite`, `/api/timemachine`, `/manifest.xml`), `outlook_addin/` (manifest, `commands.js` = handler Send, panou lateral). Teste: `tests/test_outlook.py`.
+Cod: `bt_foresight/outlook/` (`check.py` = reguli, `sim.py` = Twin și TimeMachine, `api.py` = Starlette: `/api/check`, `/api/twin`, `/api/rewrite`, `/api/timemachine`, `/manifest.xml`), `outlook_addin/` (manifest, `commands.js` = handler Send, panou lateral). Teste: `tests/test_outlook.py`.
 Limite MVP: manifest XML (nu manifestul unificat), doar compose clasic/nou Outlook cu Smart Alerts (Mailbox 1.12+; `sendModeOverride` cere 1.14); atașamentele cloud/item nu pot fi citite și sunt raportate ca necunoscute; tokenul de acces este un secret partajat simplu, nu autentificare Entra ID.
 
 ## Teste automate
 `.venv\Scripts\python.exe -m pytest -q tests` (scenariile A1–A3, B1, C1, C2, D1, D2, injecție, idempotența evenimentelor, UI smoke, add-in Outlook). Folosesc un AI fals, deci nu apelează API-ul.
 
 ## Structură
-`app.py` (intrare) · `ui_client.py` · `ui_employee.py` · `ui_dashboard.py` · `workflow.py` (orchestrator) · `validators.py` · `ai.py` · `store.py` (SQLite) · `docs.py` (PDF sintetice, PyMuPDF/ReportLab) · `registry.py` (CSV) · `config.py` · `outlook_check.py` · `outlook_api.py` · `outlook_addin/`.
+```
+app.py                      intrare Streamlit (streamlit run app.py)
+bt_foresight/
+  config.py                 configurare, .env, căi
+  registry.py               clienți (CSV)          store.py     SQLite (cazuri, drafturi, evenimente)
+  docs.py                   PDF sintetice          validators.py  reguli deterministe (decid BLOCK/REVIEW/PASS)
+  ai.py                     Claude (SDK anthropic) workflow.py  orchestrator: analiză, draft, Preflight, Twin/TimeMachine
+  ui/                       interfața Streamlit: client.py, employee.py, dashboard.py, common.py
+  outlook/                  add-in Outlook: check.py (reguli pe e-mailul real), sim.py (Twin/TimeMachine/reformulare),
+                            api.py (server Starlette), __main__.py (pornire: python -m bt_foresight.outlook)
+outlook_addin/              manifest + JS/HTML ale add-in-ului (servite de server)
+data/                       clienți fictivi (CSV) și baza locală SQLite
+tests/                      teste automate
+run*.bat                    scripturi de pornire (Windows)
+```
 
 ## Neimplementat (față de blueprint)
 Business Impact Simulator (P3 opțional); wireframe-ul de dashboard are doar KPI + grafice bară (fără trend/funnel/donut).

@@ -3,7 +3,7 @@ import os
 from datetime import date
 from pathlib import Path
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent  # rădăcina proiectului (data/, .env, outlook_addin/)
 
 
 def _load_dotenv(path: Path) -> None:

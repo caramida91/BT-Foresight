@@ -8,9 +8,9 @@ from collections import defaultdict
 
 import streamlit as st
 
-import config
-import store
-import ui_common as U
+from bt_foresight import config
+from bt_foresight import store
+from bt_foresight.ui import common as U
 
 REWORK_MIN = 12  # ipoteză de demo: minute de rework evitat per eroare remediată (NU date BT)
 

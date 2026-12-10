@@ -3,9 +3,9 @@ import html
 
 import streamlit as st
 
-import config
-import docs
-import store
+from bt_foresight import config
+from bt_foresight import docs
+from bt_foresight import store
 
 CSS = f"""
 <style>

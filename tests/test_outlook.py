@@ -1,4 +1,4 @@
-"""Teste pentru verificarea pre-send din add-in-ul Outlook (outlook_check + outlook_api). Fără rețea, fără AI real."""
+"""Teste pentru verificarea pre-send din add-in-ul Outlook (bt_foresight.outlook.check + api). Fără rețea, fără AI real."""
 import base64
 import sys
 from datetime import date
@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import config  # noqa: E402
-import docs  # noqa: E402
-import outlook_check as OC  # noqa: E402
-import registry  # noqa: E402
-import store  # noqa: E402
-import validators as V  # noqa: E402
+from bt_foresight import config  # noqa: E402
+from bt_foresight import docs  # noqa: E402
+from bt_foresight.outlook import check as OC  # noqa: E402
+from bt_foresight import registry  # noqa: E402
+from bt_foresight import store  # noqa: E402
+from bt_foresight import validators as V  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -185,7 +185,7 @@ def test_ai_finding_is_only_review():
 @pytest.fixture
 def client():
     from starlette.testclient import TestClient
-    import outlook_api
+    from bt_foresight.outlook import api as outlook_api
     return TestClient(outlook_api.create_app())
 
 
@@ -268,8 +268,8 @@ class SimAI(FakeAI):
 
 @pytest.fixture
 def sim_client(client, monkeypatch):
-    import outlook_api
-    import outlook_sim
+    from bt_foresight.outlook import api as outlook_api
+    from bt_foresight.outlook import sim as outlook_sim
     monkeypatch.setattr(outlook_sim, "_FIRST", type(outlook_sim._FIRST)())
     ai = SimAI()
     monkeypatch.setattr(outlook_api, "_ai", ai)
@@ -300,7 +300,7 @@ def test_twin_unknown_profile_falls_back(sim_client):
 
 
 def test_twin_without_ai_is_unavailable_not_invented(client, monkeypatch):
-    import outlook_api
+    from bt_foresight.outlook import api as outlook_api
     monkeypatch.setattr(outlook_api, "_ai", None)
     for v in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
         monkeypatch.delenv(v, raising=False)
@@ -345,7 +345,7 @@ def test_timemachine_without_session_still_works(sim_client):
 
 
 def test_sessions_are_isolated_and_invalid_ids_ignored(sim_client):
-    import outlook_sim
+    from bt_foresight.outlook import sim as outlook_sim
     client, _ = sim_client
     c = clean()
     client.post("/api/check", json=mail(c, cc=["x@exemplu-extern.ro"], session="sesiune-A-123"))
@@ -384,7 +384,7 @@ def test_rewrite_verdict_reflects_rules_on_the_proposal(sim_client):
 
 
 def test_rewrite_refuses_without_blockers_without_ai_and_on_ai_error(sim_client, monkeypatch):
-    import outlook_api
+    from bt_foresight.outlook import api as outlook_api
     client, ai = sim_client
     c = clean()
     nothing = {"steps": [{"step": "ok", "blocked": False, "question": ""}], "remaining_questions": [], "verdict": "ok"}

@@ -2,13 +2,13 @@
 
 import streamlit as st
 
-import config
-import docs
-import registry
-import store
-import ui_common as U
-import validators as V
-import workflow as W
+from bt_foresight import config
+from bt_foresight import docs
+from bt_foresight import registry
+from bt_foresight import store
+from bt_foresight.ui import common as U
+from bt_foresight import validators as V
+from bt_foresight import workflow as W
 
 STATUS_ICON = {"Nou": "🟡", "În analiză": "🟠", "Livrat": "✉️", "Rezolvat": "✅"}
 

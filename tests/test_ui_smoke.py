@@ -17,7 +17,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setenv("BT_SKIP_DOTENV", "1")  # testele nu folosesc credențialele reale din .env
     for v in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
         monkeypatch.delenv(v, raising=False)
-    for m in ("config", "store", "ai", "docs", "registry", "validators", "workflow", "ui_common", "ui_client", "ui_employee", "ui_dashboard"):
+    for m in [m for m in sys.modules if m == "bt_foresight" or m.startswith("bt_foresight.")]:
         sys.modules.pop(m, None)
     os.chdir(ROOT)
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
@@ -60,7 +60,7 @@ def test_employee_flow_without_api_key_never_passes(app):
 
 
 def test_dashboard_shows_estimated_hours_from_events(app):
-    store = sys.modules["store"]
+    store = sys.modules["bt_foresight.store"]
     for i in range(5):  # 5 erori remediate => 5 × 12 min = 60 min = 1.0 h
         store.log_event("CASE-0001", "issue_resolved", process="ACCOUNT_STATEMENT", issue_code="PERIOD_MISMATCH", severity="REVIEW",
                         issue_id=f"CASE-0001:E{i}:x", mode="live", ukey=f"issue_resolved|CASE-0001:E{i}:x")

@@ -12,9 +12,9 @@ import pymupdf as fitz  # PyMuPDF
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-import config
-import registry
-from registry import fold
+from bt_foresight import config
+from bt_foresight import registry
+from bt_foresight.registry import fold
 
 BANK = "BANK"
 KNOWN_TYPES = {

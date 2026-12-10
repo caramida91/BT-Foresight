@@ -8,9 +8,9 @@ import threading
 import time
 from collections import OrderedDict
 
-import docs
-import outlook_check as OC
-import workflow as W
+from bt_foresight import docs
+from bt_foresight.outlook import check as OC
+from bt_foresight import workflow as W
 
 PROFILES = ("începător", "grăbit", "securitate")
 NO_AI = "AI neconfigurat: simularea este indisponibilă (nu se inventează rezultate)."

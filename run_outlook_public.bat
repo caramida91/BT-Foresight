@@ -26,7 +26,7 @@ rem Recomandat pentru acces public: un token simplu, cerut de /api/check (se int
 if "%BT_OUTLOOK_TOKEN%"=="" echo ATENTIE: BT_OUTLOOK_TOKEN nu este setat - oricine are linkul poate apela /api/check.
 
 echo Pornesc serverul add-in (fereastra "BT Outlook API")...
-start "BT Outlook API" cmd /k ".venv\Scripts\python.exe outlook_api.py"
+start "BT Outlook API" cmd /k ".venv\Scripts\python.exe -m bt_foresight.outlook"
 timeout /t 5 >nul
 
 echo Pornesc tunelul (fereastra "Tunel") - cauta linkul https://....trycloudflare.com

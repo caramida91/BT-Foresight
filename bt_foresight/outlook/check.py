@@ -14,13 +14,13 @@ import functools
 import re
 import time
 
-import ai as ai_mod
-import config
-import docs
-import registry
-import validators as V
-import workflow as W
-from registry import norm
+from bt_foresight import ai as ai_mod
+from bt_foresight import config
+from bt_foresight import docs
+from bt_foresight import registry
+from bt_foresight import validators as V
+from bt_foresight import workflow as W
+from bt_foresight.registry import norm
 
 MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-']+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")

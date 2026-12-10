@@ -7,11 +7,11 @@ analiza semantică (Claude) poate adăuga cel mult constatări REVIEW și nu poa
 import re
 from datetime import date, timedelta
 
-import config
-import docs
-import registry
-import store
-from registry import norm
+from bt_foresight import config
+from bt_foresight import docs
+from bt_foresight import registry
+from bt_foresight import store
+from bt_foresight.registry import norm
 
 TYPE_KEYWORDS = {
     "FORMULAR_A": ["formular a", "formularul a"],

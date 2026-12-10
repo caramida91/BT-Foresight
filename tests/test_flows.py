@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import config  # noqa: E402
-import docs  # noqa: E402
-import registry  # noqa: E402
-import store  # noqa: E402
-import validators as V  # noqa: E402
-import workflow as W  # noqa: E402
+from bt_foresight import config  # noqa: E402
+from bt_foresight import docs  # noqa: E402
+from bt_foresight import registry  # noqa: E402
+from bt_foresight import store  # noqa: E402
+from bt_foresight import validators as V  # noqa: E402
+from bt_foresight import workflow as W  # noqa: E402
 
 
 class FakeAI:
@@ -312,7 +312,7 @@ def test_customer_file_checks_flag_bad_records():
 
 
 def test_impact_estimate_counts_distinct_remediations_only():
-    import ui_dashboard as D
+    from bt_foresight.ui import dashboard as D
     a = with_two_accounts()
     iban = a["accounts"][0]["iban"]
     m = client_sends(a, "Extras", f"Extras pentru {iban}, noiembrie 2026")

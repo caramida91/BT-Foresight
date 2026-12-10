@@ -3,13 +3,13 @@ import json
 import re
 import time
 
-import ai as ai_mod
-import config
-import docs
-import registry
-import store
-import validators as V
-from registry import norm
+from bt_foresight import ai as ai_mod
+from bt_foresight import config
+from bt_foresight import docs
+from bt_foresight import registry
+from bt_foresight import store
+from bt_foresight import validators as V
+from bt_foresight.registry import norm
 
 MONTHS = {"ianuarie": 1, "februarie": 2, "martie": 3, "aprilie": 4, "mai": 5, "iunie": 6, "iulie": 7, "august": 8,
           "septembrie": 9, "octombrie": 10, "noiembrie": 11, "decembrie": 12}

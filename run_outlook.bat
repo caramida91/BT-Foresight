@@ -27,4 +27,4 @@ echo.
 echo Manifest add-in:  https://localhost:3000/manifest.xml
 echo Instalare: Outlook ^> Get Add-ins ^> My add-ins ^> Custom Add-ins ^> Add from URL
 echo.
-.venv\Scripts\python.exe outlook_api.py
+.venv\Scripts\python.exe -m bt_foresight.outlook

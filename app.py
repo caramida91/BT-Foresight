@@ -3,13 +3,13 @@ import os
 
 import streamlit as st
 
-import ai as ai_mod
-import config
-import store
-import ui_client
-import ui_common as U
-import ui_dashboard
-import ui_employee
+from bt_foresight import ai as ai_mod
+from bt_foresight import config
+from bt_foresight import store
+from bt_foresight.ui import client as ui_client
+from bt_foresight.ui import common as U
+from bt_foresight.ui import dashboard as ui_dashboard
+from bt_foresight.ui import employee as ui_employee
 
 st.set_page_config(page_title="BT Foresight", page_icon="🟡", layout="wide")
 store.init()

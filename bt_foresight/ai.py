@@ -11,7 +11,7 @@ import re
 
 import anthropic
 
-import config
+from bt_foresight import config
 
 SYSTEM_BASE = (
     "Ești componenta de analiză semantică din BT Foresight, un strat de verificare pre-send pentru comunicarea "

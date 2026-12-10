@@ -5,7 +5,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
-import config
+from bt_foresight import config
 
 
 def fold(s: str) -> str:

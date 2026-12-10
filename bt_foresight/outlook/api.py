@@ -2,7 +2,7 @@
 
   GET  /manifest.xml     manifestul add-in-ului, cu URL-ul public detectat automat (tunel / localhost)
   GET  /addin/...        fișierele add-in-ului (HTML/JS/CSS/icoane)
-  POST /api/check        verificare pre-send a unui e-mail (JSON, vezi outlook_check.check_outgoing)
+  POST /api/check        verificare pre-send a unui e-mail (JSON, vezi check.check_outgoing)
   POST /api/twin         Client Digital Twin pe mesajul curent (informativ, cere AI)
   POST /api/rewrite      propunere de reformulare după Twin (nu modifică mesajul; cere AI)
   POST /api/timemachine  două viitoruri: prima variantă a mesajului vs. cea curentă (informativ, cere AI)
@@ -10,7 +10,7 @@
   GET  /api/demo         clienți fictivi + fișiere PDF de test pentru atașat în Outlook
   GET  /api/demo/file    descarcă un PDF sintetic din catalog
 
-Rulare: run_outlook.bat (HTTPS local) sau run_outlook_public.bat (tunel Cloudflare).
+Rulare: python -m bt_foresight.outlook, run_outlook.bat (HTTPS local) sau run_outlook_public.bat (tunel Cloudflare).
 Securitate: dacă BT_OUTLOOK_TOKEN este setat, /api/check cere antetul X-BT-Token (se introduce în panoul add-in-ului).
 """
 import hmac
@@ -25,14 +25,14 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-import ai as ai_mod
-import config
-import docs
-import outlook_check
-import outlook_sim
-import registry
-import store
-import validators as V
+from bt_foresight import ai as ai_mod
+from bt_foresight import config
+from bt_foresight import docs
+from bt_foresight.outlook import check as outlook_check
+from bt_foresight.outlook import sim as outlook_sim
+from bt_foresight import registry
+from bt_foresight import store
+from bt_foresight import validators as V
 
 ADDIN_DIR = config.ROOT / "outlook_addin"
 MAX_BODY = 40 * 1024 * 1024  # atașamentele vin în base64
@@ -187,11 +187,3 @@ def create_app() -> Starlette:
 
 
 app = create_app()
-
-if __name__ == "__main__":
-    import uvicorn
-    kw = {}
-    cert, key = os.getenv("BT_SSL_CERT"), os.getenv("BT_SSL_KEY")
-    if cert and key:
-        kw = {"ssl_certfile": cert, "ssl_keyfile": key}
-    uvicorn.run(app, host=os.getenv("BT_HOST", "localhost"), port=int(os.getenv("BT_PORT", "3000")), **kw)

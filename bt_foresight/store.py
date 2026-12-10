@@ -6,9 +6,9 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime
 
-import config
-import docs
-import registry
+from bt_foresight import config
+from bt_foresight import docs
+from bt_foresight import registry
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS messages(
