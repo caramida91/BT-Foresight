@@ -225,3 +225,7 @@ __marimo__/
 # Project
 data/foresight.db
 .Rhistory
+
+# Materiale de prezentare locale
+WhatsApp Image*.jpeg
+*.zip

@@ -77,14 +77,25 @@ Apoi apăsați „Testează conexiunea”. Modelul implicit: `claude-opus-5-5` (
 Statusul **BLOCK / REVIEW / PASS** îl calculează doar regulile; AI poate adăuga cel mult constatări REVIEW și **nu poate anula un hard stop**.
 Mesajele și PDF-urile sunt tratate ca date neîncrezute (prompt injection). Dacă AI nu răspunde: REVIEW explicit, niciodată PASS inventat.
 
-## Scenarii de test (fiecare client are interfață în „Client”, apoi „Angajat”)
-1. **D1 Extras corect:** Client → șablon „Extras - cont precizat, noiembrie 2026” → Trimite. Angajat → Propune răspuns → Accept draftul → PASS → Aprobă și trimite → apare în Inbox-ul clientului.
+## Interfața (stil Outlook)
+Aplicația arată ca Outlook (bară albastră de sus, panou de foldere, listă de mesaje, panou de citire, fereastră de compunere) și are patru module, în panoul din stânga:
+- **Mail · Client**: cutia poștală a unui client sintetic (alegi clientul și adresa de la care trimite). **New mail** deschide fereastra de compunere (șabloane rapide pentru demo, atașamente din catalog sau fișier local) și **Send** trimite cererea băncii. *Inbox* = răspunsurile băncii, *Sent Items* = cererile trimise.
+- **Mail · Angajat BT**: cutia băncii (`contact@bt-fictiv.ro`): *Inbox* (cazuri nerezolvate, cu filtre), *Sent Items* (răspunsuri livrate), *Archive* (rezolvate). În dreapta apare panoul **BT Foresight**, ca un add-in Outlook: Preflight, Twin, TimeMachine, Chaos Mode.
+- **Baza de date**: ce se păstrează efectiv: registrul de clienți (cu fișa și verificările din dosar) și tabelele SQLite (mesaje, cazuri, drafturi, rezultate Preflight, atașamente fără conținut, evenimente, actualizări de bază de date), cu căutare. Doar citire.
+- **Management**: KPI din evenimente.
+Setările Claude, testul conexiunii, **„Încarcă scenarii demo”** (12 cazuri gata făcute în Inbox-ul angajatului) și „Resetează datele demo” sunt în „⚙ Setări” din panoul de foldere.
+
+### Scenarii demo (`bt_foresight/scenarios.py`)
+Lista „Scenariu de test” din fereastra clientului are ~17 mesaje pregătite (cu atașamentele din catalog preselectate; sub listă apare ce demonstrează fiecare). Pentru Twin/TimeMachine: *Deschidere cont - client începător*, *Trei cereri într-un singur mesaj*, *Extras - perioadă lungă și vagă*, *Actualizare adresă (fără documente)*, *Nemulțumire fără cerere clară*. Pentru reguli: *extras pentru contul altei persoane* (BLOCK), *act expirat*, *Formular A incomplet*, *formular nesemnat*, *dovadă cu adresa veche*, *injecție*. „Încarcă scenarii demo” creează 12 dintre ele dintr-un click, la clienți diferiți (inclusiv cu escaladări de conformitate).
+
+## Scenarii de test (fiecare client are cutie poștală în „Mail · Client”, apoi „Mail · Angajat BT”)
+1. **D1 Extras corect:** Mail · Client → New mail → șablon „Extras - cont precizat, noiembrie 2026” → Send. Angajat → Propune răspuns → Accept draftul → PASS → Aprobă și trimite → apare în Inbox-ul clientului.
 2. **A1/A2/A3 + Chaos:** pe un draft PASS, în *Chaos Mode*: „PDF al altui client” (BLOCK), „CC neautorizat” (BLOCK), „Schimbă perioada” (REVIEW), „Modifică PDF-ul” (BLOCK proveniență). Apoi „Editează” → corectează → Preflight → PASS → trimite.
 3. **B1 Deschidere cont:** șablon „Deschidere cont”; la draft elimină Formularul B (Chaos) → REVIEW cu checklist.
 4. **C1/C2 Actualizare date:** trimite „Actualizare adresă (cu formular)” + atașează formular semnat și dovadă de adresă; apoi o a doua cerere de la **adresă necunoscută** → caz separat, BLOCK până la „Confirm identitatea”. De la adresa **secundară verificată** în același thread → cazul se unește.
 5. **Injecție:** șablon „Mesaj cu instrucțiune de injecție” + extras al altui client → rămâne BLOCK.
 6. **Dosar client:** clienții marcați ⚠ au escaladări (sancțiuni, ONPCSB, CUI invalid, firmă inactivă, TVA anulat); GDPR nesemnat / act expirat devin completări de cerut.
-7. **Management:** KPI din evenimente distincte; filtrul Live/Chaos; „Resetează datele demo” în bara laterală.
+7. **Management:** KPI din evenimente distincte; filtrul Live/Chaos; „Resetează datele demo” din „⚙ Setări”.
 
 ## Add-in Outlook (verificare pre-send în e-mailul real)
 Același principiu (BLOCK / REVIEW / PASS decis de reguli), dar aplicat pe mesajul pe care îl scrii în Outlook, **înainte de „Send"** (Smart Alerts, `OnMessageSend`).
@@ -134,7 +145,9 @@ bt_foresight/
   registry.py               clienți (CSV)          store.py     SQLite (cazuri, drafturi, evenimente)
   docs.py                   PDF sintetice          validators.py  reguli deterministe (decid BLOCK/REVIEW/PASS)
   ai.py                     Claude (SDK anthropic) workflow.py  orchestrator: analiză, draft, Preflight, Twin/TimeMachine
-  ui/                       interfața Streamlit: client.py, employee.py, dashboard.py, common.py
+  scenarios.py              mesaje demo de la clienți (șabloane + „Încarcă scenarii demo”)
+  ui/                       interfața Streamlit în stil Outlook: outlook.py (temă și componente), client.py, employee.py,
+                            database.py, dashboard.py, common.py
   outlook/                  add-in Outlook: check.py (reguli pe e-mailul real), sim.py (Twin/TimeMachine/reformulare),
                             api.py (server Starlette), __main__.py (pornire: python -m bt_foresight.outlook)
 outlook_addin/              manifest + JS/HTML ale add-in-ului (servite de server)

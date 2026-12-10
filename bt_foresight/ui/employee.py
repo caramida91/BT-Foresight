@@ -1,4 +1,7 @@
-"""Employee UI: Inbox cazuri | mesaj + draft (două rute către același Preflight) | panou Foresight."""
+"""Angajat: cutia poștală Outlook a băncii (Inbox cazuri | citire + răspuns | panoul add-in „BT Foresight")."""
+
+import html
+import json
 
 import streamlit as st
 
@@ -7,6 +10,7 @@ from bt_foresight import docs
 from bt_foresight import registry
 from bt_foresight import store
 from bt_foresight.ui import common as U
+from bt_foresight.ui import outlook as O
 from bt_foresight import validators as V
 from bt_foresight import workflow as W
 
@@ -37,24 +41,48 @@ def _editor(case, cust, seed, tag, ai):
         st.rerun()
 
 
-def _left(cases):
-    procs = ["Toate"] + list(config.PROCESSES.values())
-    f = st.selectbox("Proces", procs)
-    stat = st.selectbox("Stare", ["Toate", "Nou", "În analiză", "Livrat", "Rezolvat"])
-    shown = [c for c in cases if (f == "Toate" or config.PROCESSES.get(c["process"] or "") == f) and (stat == "Toate" or c["status"] == stat)]
-    if not shown:
-        st.info("Niciun caz. Trimite un mesaj din interfața Client.")
-        return None
-    ids = [c["id"] for c in shown]
-    cur = st.session_state.get("sel_case")
-    idx = ids.index(cur) if cur in ids else 0
-    by_id = {c["id"]: c for c in shown}
-    sel = st.radio("Cazuri", ids, index=idx, format_func=lambda i: _case_label(by_id[i]), label_visibility="collapsed")
-    cur_case = by_id[sel]
-    st.caption(f"{STATUS_ICON.get(cur_case['status'], '•')} {cur_case['status']} · {config.PROCESSES.get(cur_case['process'] or '', 'proces în analiză')}"
-               + (" · ⛔ identitate neverificată" if cur_case["verification_status"] == "UNVERIFIED" else ""))
-    st.session_state["sel_case"] = sel
-    return sel
+def _case_row_data(c):
+    cust = registry.customer(c["customer_id"] or c["claimed_customer_id"])
+    msgs = store.case_messages(c["id"])
+    last = msgs[-1] if msgs else None
+    tags = ""
+    if c["process"]:
+        tags += O.tag(config.PROCESSES.get(c["process"], c["process"]))
+    if c["verification_status"] == "UNVERIFIED":
+        tags += O.tag("⛔ neverificat", "warn")
+    if c["status"] == "Livrat":
+        tags += O.tag("livrat", "ok")
+    return cust["display_name"], tags, (last["body"] if last else ""), (last["ts"] if last else c["created_ts"]), sum(len(m["attachment_ids"]) for m in msgs)
+
+
+def _left(cases, folder):
+    """Lista de cazuri (Inbox = nerezolvate, Archive = rezolvate). Întoarce id-ul cazului selectat."""
+    title = "Inbox" if folder == "inbox" else "Archive"
+    seen = st.session_state.setdefault("e_seen", set())
+    with st.container(key="pane_list"):
+        O.list_head(title, f"{len(cases)} cazuri", ("Focused", "Other") if folder == "inbox" else ())
+        with st.expander("Filter"):
+            procs = ["Toate"] + list(config.PROCESSES.values())
+            f = st.selectbox("Proces", procs)
+            stat = st.selectbox("Stare", ["Toate", "Nou", "În analiză", "Livrat", "Rezolvat"])
+        shown = [c for c in cases if (f == "Toate" or config.PROCESSES.get(c["process"] or "") == f) and (stat == "Toate" or c["status"] == stat)]
+        if not shown:
+            O.empty("Niciun caz. Trimite un mesaj din contul de client." if folder == "inbox" else "Arhiva este goală.", "📭")
+            return None
+        ids = [c["id"] for c in shown]
+        cur = st.session_state.get("sel_case")
+        if cur not in ids:
+            cur = ids[0]
+        st.session_state["sel_case"] = cur
+        for c in shown:
+            who, tags, preview, ts, natt = _case_row_data(c)
+            if O.message_row(c["id"], who, c["subject"], preview, ts, selected=(c["id"] == cur),
+                             unread=(c["status"] == "Nou" and c["id"] not in seen), attachments=natt, tags=tags):
+                st.session_state["sel_case"] = c["id"]
+                seen.add(c["id"])
+                st.rerun()
+        seen.add(cur)
+    return st.session_state["sel_case"]
 
 
 def _center(case_id, ai):
@@ -62,9 +90,9 @@ def _center(case_id, ai):
     cust = registry.customer(case["customer_id"] or case["claimed_customer_id"])
     ver = case["verification_status"]
     vlabel = {"VERIFIED": "VERIFICAT", "CONFIRMED_MANUAL": "CONFIRMAT MANUAL", "UNVERIFIED": "NEVERIFICAT"}[ver]
-    st.markdown(f"### {case['id']} · {case['subject']}")
+    st.markdown(f'<div class="ol-subject">{html.escape(case["subject"])}</div>', unsafe_allow_html=True)
     st.markdown(f"{U.pill(vlabel, 'PASS' if ver != 'UNVERIFIED' else 'BLOCK')} **{cust['display_name']}** ({cust['client_id']}, {cust['tip_client']}) · "
-                f"expeditor `{case['sender_addr']}` · stare: **{case['status']}**", unsafe_allow_html=True)
+                f"caz **{case['id']}** · expeditor `{case['sender_addr']}` · stare: **{case['status']}**", unsafe_allow_html=True)
 
     if ver == "UNVERIFIED":
         st.warning("Adresa expeditorului nu este verificată pentru acest client. Mesajul NU se unește automat cu dosarul. "
@@ -339,16 +367,55 @@ def _right(case_id, ai):
             st.caption("Nicio simulare pentru revizia curentă.")
 
 
-def render(ai):
-    U.header("Angajat · Inbox și Foresight", "Test the email before the customer does")
+def counts() -> tuple[int, int, int]:
     cases = store.list_cases()
-    left, center, right = st.columns([0.9, 2.0, 2.1], gap="medium")
+    n_out = store.q1("SELECT COUNT(*) n FROM messages WHERE direction='out'")["n"]
+    return sum(1 for c in cases if c["status"] != "Rezolvat"), n_out, sum(1 for c in cases if c["status"] == "Rezolvat")
+
+
+def render(ai, folder: str = "inbox"):
+    cases = store.list_cases()
+    if folder == "sent":
+        _render_sent()
+        return
+    shown = [c for c in cases if (c["status"] == "Rezolvat") == (folder == "archive")]
+    left, center, right = st.columns([1.1, 2.3, 1.55], gap="small")
     with left:
-        st.markdown("### Inbox")
-        sel = _left(cases)
+        sel = _left(shown, folder)
     if not sel:
         return
     with center:
-        _center(sel, ai)
+        with st.container(key="pane_read"):
+            _center(sel, ai)
     with right:
-        _right(sel, ai)
+        with st.container(key="pane_addin"):
+            O.addin_header()
+            _right(sel, ai)
+
+
+def _render_sent():
+    msgs = store.q("SELECT * FROM messages WHERE direction='out' ORDER BY ts DESC, rowid DESC")
+    for m in msgs:
+        m["attachment_ids"] = json.loads(m["attachment_ids"] or "[]")
+    left, center = st.columns([1.1, 3.9], gap="small")
+    with left:
+        with st.container(key="pane_list"):
+            O.list_head("Sent Items", f"{len(msgs)} mesaje")
+            if not msgs:
+                O.empty("Nimic trimis încă. Un răspuns apare aici după „Aprobă și trimite”.", "📤")
+            for m in msgs:
+                if O.message_row(m["id"], "To: " + U.display_name(m["to_addr"]), m["subject"], m["body"], m["ts"],
+                                 selected=st.session_state.get("e_sent_sel") == m["id"], attachments=len(m["attachment_ids"])):
+                    st.session_state["e_sent_sel"] = m["id"]
+                    st.rerun()
+    with center:
+        with st.container(key="pane_read"):
+            m = next((x for x in msgs if x["id"] == st.session_state.get("e_sent_sel")), None)
+            if not m:
+                O.empty("Selectați un element de citit", "✉️")
+                return
+            U.mail_card(m, prefix="sent", show_subject=True)
+            if st.button("Deschide cazul în Inbox", key=f"opencase_{m['id']}"):
+                st.session_state["sel_case"] = m["case_id"]
+                st.session_state["folder_staff"] = "archive" if (store.get_case(m["case_id"]) or {}).get("status") == "Rezolvat" else "inbox"
+                st.rerun()
