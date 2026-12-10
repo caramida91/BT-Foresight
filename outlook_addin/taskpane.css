@@ -1,0 +1,20 @@
+:root { --y:#FFCC00; --r:#ED1C24; --g:#1a7f37; --muted:#666; --bg:#fff; --fg:#000; --line:#e2e2e2; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1e1e1e; --fg:#f2f2f2; --muted:#aaa; --line:#3a3a3a; } }
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.4 "Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+header { display:flex; align-items:baseline; gap:8px; padding:10px 12px; background:var(--y); color:#000; }
+header h1 { font-size:16px; margin:0; } header small { opacity:.7; }
+.logo { font-weight:700; }
+main { padding:12px; }
+button { font:inherit; padding:7px 12px; border:1px solid #000; background:var(--bg); color:var(--fg); border-radius:4px; cursor:pointer; }
+button.primary { background:var(--y); color:#000; font-weight:600; width:100%; }
+button:disabled { opacity:.6; cursor:wait; }
+.opt { display:block; margin:8px 0; font-size:13px; }
+.status { margin:10px 0; padding:8px 10px; border-left:5px solid var(--muted); background:rgba(128,128,128,.1); font-weight:600; }
+.status.PASS { border-color:var(--g); } .status.REVIEW { border-color:var(--y); } .status.BLOCK { border-color:var(--r); }
+ul { list-style:none; padding:0; margin:8px 0; }
+li { border:1px solid var(--line); border-left:5px solid var(--muted); padding:6px 8px; margin-bottom:6px; }
+li.BLOCK { border-left-color:var(--r); } li.REVIEW { border-left-color:var(--y); }
+li b { display:block; } li small { color:var(--muted); display:block; }
+.muted { color:var(--muted); font-size:12px; }
+details { margin:12px 0; } details input { width:100%; padding:6px; margin:4px 0 6px; }

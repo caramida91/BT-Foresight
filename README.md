@@ -33,11 +33,28 @@ Mesajele și PDF-urile sunt tratate ca date neîncrezute (prompt injection). Dac
 6. **Dosar client:** clienții marcați ⚠ au escaladări (sancțiuni, ONPCSB, CUI invalid, firmă inactivă, TVA anulat); GDPR nesemnat / act expirat devin completări de cerut.
 7. **Management:** KPI din evenimente distincte; filtrul Live/Chaos; „Resetează datele demo” în bara laterală.
 
+## Add-in Outlook (verificare pre-send în e-mailul real)
+Același principiu (BLOCK / REVIEW / PASS decis de reguli), dar aplicat pe mesajul pe care îl scrii în Outlook, **înainte de „Send"** (Smart Alerts, `OnMessageSend`).
+- **BLOCK** → trimiterea este oprită, cu motivul și acțiunea de remediere. **REVIEW** → avertisment cu „Send anyway". **PASS** → se trimite.
+- Dacă serverul nu răspunde, utilizatorul primește avertisment (REVIEW), nu un PASS tăcut.
+- Verifică: destinatari TO/CC/BCC (doar adrese verificate ale clientului + domenii interne), atașamente PDF (titular, cont, proveniență prin hash față de catalog, versiune formular), IBAN/CNP ale altor clienți în text, perioada din text vs. extras, promisiuni premature, escaladări din dosar. Opțional: analiză semantică AI (din panou sau `BT_OUTLOOK_AI=1`).
+- Buton „Verifică mesajul" în fereastra de redactare = același control, cu lista completă de constatări.
+
+**Pornire** (Outlook cere HTTPS):
+```
+run_outlook.bat            # https://localhost:3000 (certificat de dezvoltare, necesită Node.js o singură dată)
+run_outlook_public.bat     # tunel Cloudflare, HTTPS valid; setați BT_OUTLOOK_TOKEN în .env pentru acces public
+```
+Instalare: Outlook (web sau desktop) → *Get Add-ins* → *My add-ins* → *Custom Add-ins* → *Add from URL* → `<URL server>/manifest.xml` (URL-ul se completează automat în manifest).
+Fișiere de test (PDF sintetice + adresele clienților): `<URL server>/api/demo`. Încercați: extras al clientului corect (PASS), același mesaj cu un CC extern (BLOCK), extrasul altui client (BLOCK).
+Cod: `outlook_check.py` (reguli), `outlook_api.py` (Starlette: `/api/check`, `/manifest.xml`), `outlook_addin/` (manifest, `commands.js` = handler Send, panou lateral). Teste: `tests/test_outlook.py`.
+Limite MVP: manifest XML (nu manifestul unificat), doar compose clasic/nou Outlook cu Smart Alerts (Mailbox 1.12+; `sendModeOverride` cere 1.14); atașamentele cloud/item nu pot fi citite și sunt raportate ca necunoscute; tokenul de acces este un secret partajat simplu, nu autentificare Entra ID.
+
 ## Teste automate
-`.venv\Scripts\python.exe -m pytest -q tests` (22 teste: scenariile A1–A3, B1, C1, C2, D1, D2, injecție, idempotența evenimentelor, UI smoke). Folosesc un AI fals, deci nu apelează API-ul.
+`.venv\Scripts\python.exe -m pytest -q tests` (scenariile A1–A3, B1, C1, C2, D1, D2, injecție, idempotența evenimentelor, UI smoke, add-in Outlook). Folosesc un AI fals, deci nu apelează API-ul.
 
 ## Structură
-`app.py` (intrare) · `ui_client.py` · `ui_employee.py` · `ui_dashboard.py` · `workflow.py` (orchestrator) · `validators.py` · `ai.py` · `store.py` (SQLite) · `docs.py` (PDF sintetice, PyMuPDF/ReportLab) · `registry.py` (CSV) · `config.py`.
+`app.py` (intrare) · `ui_client.py` · `ui_employee.py` · `ui_dashboard.py` · `workflow.py` (orchestrator) · `validators.py` · `ai.py` · `store.py` (SQLite) · `docs.py` (PDF sintetice, PyMuPDF/ReportLab) · `registry.py` (CSV) · `config.py` · `outlook_check.py` · `outlook_api.py` · `outlook_addin/`.
 
 ## Neimplementat (față de blueprint)
 TimeMachine și Business Impact Simulator (P2/P3 opționale); wireframe-ul de dashboard are doar KPI + grafice bară (fără trend/funnel/donut).

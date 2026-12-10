@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>BT Foresight</title>
+  <link rel="stylesheet" href="taskpane.css"/>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script src="common.js"></script>
+  <script src="taskpane.js"></script>
+</head>
+<body>
+  <header><span class="logo">&#10003;</span><h1>BT Foresight</h1><small>verificare pre-send</small></header>
+  <main>
+    <button id="run" class="primary">Verifică mesajul</button>
+    <label class="opt"><input type="checkbox" id="useAi"/> Include analiza semantică (AI) - mai lentă</label>
+    <div id="status" class="status idle" role="status">Nu a fost rulată nicio verificare.</div>
+    <div id="customer" class="muted"></div>
+    <ul id="issues"></ul>
+    <details>
+      <summary>Setări</summary>
+      <label>Token server (dacă serverul cere unul)
+        <input type="password" id="token" autocomplete="off"/>
+      </label>
+      <button id="saveToken">Salvează token</button>
+      <p class="muted" id="health"></p>
+    </details>
+    <p class="muted">Statusul îl decid regulile deterministe; AI poate adăuga doar constatări de tip REVIEW. Date demo, exclusiv sintetice.</p>
+  </main>
+</body>
+</html>

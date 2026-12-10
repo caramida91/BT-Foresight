@@ -3,3 +3,6 @@ anthropic
 pymupdf
 reportlab
 pytest
+starlette
+uvicorn
+httpx

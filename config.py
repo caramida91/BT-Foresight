@@ -34,6 +34,8 @@ DEFAULT_MODEL = os.getenv("BT_MODEL", "claude-opus-5-5")
 
 BANK_ADDRESS = "contact@bt-fictiv.ro"
 BANK_NAME = "BT Foresight (demo)"
+# Domenii considerate interne (colegi): permise în CC/BCC de add-in-ul Outlook, fără a fi adrese verificate ale clientului
+INTERNAL_DOMAINS = {d.strip().lower() for d in os.getenv("BT_INTERNAL_DOMAINS", BANK_ADDRESS.rsplit("@", 1)[-1]).split(",") if d.strip()}
 
 # Paleta de culori furnizată
 YELLOW = "#FFCC00"
